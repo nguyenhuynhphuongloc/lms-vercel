@@ -42,6 +42,28 @@ type SpeakingRoomProps = {
   topic: SpeakingTopic
 }
 
+type VoiceOption = {
+  id: string
+  label: string
+  gender: 'male' | 'female'
+  lang: string
+  keyword: string
+}
+
+const EDGE_VOICE_OPTIONS: VoiceOption[] = [
+  { id: 'en-US-AndrewNeural', label: 'Andrew (Nam · Mỹ, ấm áp)', gender: 'male', lang: 'en-US', keyword: 'andrew' },
+  { id: 'en-US-BrianNeural', label: 'Brian (Nam · Mỹ, trẻ trung)', gender: 'male', lang: 'en-US', keyword: 'brian' },
+  { id: 'en-US-ChristopherNeural', label: 'Christopher (Nam · Mỹ, trầm rõ)', gender: 'male', lang: 'en-US', keyword: 'christopher' },
+  { id: 'en-US-GuyNeural', label: 'Guy (Nam · Mỹ, tự nhiên)', gender: 'male', lang: 'en-US', keyword: 'guy' },
+  { id: 'en-GB-RyanNeural', label: 'Ryan (Nam · Anh-Anh, lịch lãm)', gender: 'male', lang: 'en-GB', keyword: 'ryan' },
+  { id: 'en-AU-WilliamNeural', label: 'William (Nam · Úc, thân thiện)', gender: 'male', lang: 'en-AU', keyword: 'william' },
+  { id: 'en-US-EmmaNeural', label: 'Emma (Nữ · Mỹ, nhẹ nhàng)', gender: 'female', lang: 'en-US', keyword: 'emma' },
+  { id: 'en-US-AvaNeural', label: 'Ava (Nữ · Mỹ, tự nhiên)', gender: 'female', lang: 'en-US', keyword: 'ava' },
+  { id: 'en-GB-SoniaNeural', label: 'Sonia (Nữ · Anh-Anh, chuẩn IELTS)', gender: 'female', lang: 'en-GB', keyword: 'sonia' },
+]
+
+const VOICE_STORAGE_KEY = 'speaking_ai_edge_voice'
+
 export default function SpeakingRoom({ topic }: SpeakingRoomProps) {
   const [openingIdx, setOpeningIdx] = useState(0)
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -71,6 +93,7 @@ export default function SpeakingRoom({ topic }: SpeakingRoomProps) {
   const [showAiReply, setShowAiReply] = useState(true)
   const [showHints, setShowHints] = useState(false)
   const [showCorrections, setShowCorrections] = useState(true)
+  const [selectedVoice, setSelectedVoice] = useState<string>(EDGE_VOICE_OPTIONS[0].id)
   const [currentHint, setCurrentHint] = useState<string>(topic.initialHint)
 
   // Feedback Modal & Completion Popup
@@ -130,7 +153,86 @@ export default function SpeakingRoom({ topic }: SpeakingRoomProps) {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isProcessing, showHints])
 
+  const audioCacheRef = useRef<Map<string, { audio: string; mimeType: string }>>(new Map())
+  const playRunIdRef = useRef(0)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    window.speechSynthesis.getVoices()
+    const onVoicesChanged = () => window.speechSynthesis.getVoices()
+    window.speechSynthesis.addEventListener?.('voiceschanged', onVoicesChanged)
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', onVoicesChanged)
+    }
+  }, [])
+
+  const selectedVoiceRef = useRef<string>(selectedVoice)
+
+  useEffect(() => {
+    selectedVoiceRef.current = selectedVoice
+  }, [selectedVoice])
+
+  // Khôi phục giọng đọc đã chọn từ localStorage
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(VOICE_STORAGE_KEY)
+      if (saved && EDGE_VOICE_OPTIONS.some((v) => v.id === saved)) {
+        setSelectedVoice(saved)
+        selectedVoiceRef.current = saved
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const pickBrowserEnglishVoice = useCallback(
+    (voices: SpeechSynthesisVoice[], voiceId: string) => {
+      const option =
+        EDGE_VOICE_OPTIONS.find((v) => v.id === voiceId) || EDGE_VOICE_OPTIONS[0]
+      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+
+      // Thử khớp đúng tên giọng trước (VD: Andrew, Brian, Ryan, Emma trên Edge)
+      const exactMatch = enVoices.find((v) =>
+        v.name.toLowerCase().includes(option.keyword),
+      )
+      if (exactMatch) return { voice: exactMatch, matchedGender: true, lang: option.lang }
+
+      const genderKeywords =
+        option.gender === 'male'
+          ? [
+              'andrew',
+              'brian',
+              'guy',
+              'christopher',
+              'google uk english male',
+              'daniel',
+              'alex',
+              'aaron',
+              'arthur',
+              'oliver',
+              'ryan',
+              'david',
+              'mark',
+              'george',
+              'james',
+              'male',
+            ]
+          : ['emma', 'ava', 'sonia', 'aria', 'jenny', 'samantha', 'google us english', 'female']
+
+      for (const kw of genderKeywords) {
+        const match = enVoices.find((v) => v.name.toLowerCase().includes(kw))
+        if (match) return { voice: match, matchedGender: true, lang: option.lang }
+      }
+      const natural = enVoices.find(
+        (v) => v.name.includes('Natural') || v.name.includes('Google'),
+      )
+      return { voice: natural || enVoices[0] || null, matchedGender: false, lang: option.lang }
+    },
+    [],
+  )
+
   const stopSpeaking = useCallback(() => {
+    playRunIdRef.current += 1
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
     }
@@ -143,70 +245,111 @@ export default function SpeakingRoom({ topic }: SpeakingRoomProps) {
   }, [])
 
   const speak = useCallback(
-    async (text: string, msgId?: string) => {
+    async (text: string, msgId?: string, overrideVoiceId?: string) => {
       stopSpeaking()
+      const currentRunId = playRunIdRef.current
       setIsSpeaking(true)
       setSpeakingMsgId(msgId || null)
 
-      try {
-        const result = await synthesizeSpeech(text)
+      const activeVoiceId = overrideVoiceId || selectedVoiceRef.current
 
-        if ('audio' in result && result.audio) {
+      try {
+        const cleanText = text.trim()
+        const cacheKey = `${activeVoiceId}::${cleanText}`
+        let cached = audioCacheRef.current.get(cacheKey)
+
+        if (!cached) {
+          const result = await synthesizeSpeech(cleanText, { voice: activeVoiceId })
+          if (playRunIdRef.current !== currentRunId) return
+
+          if ('audio' in result && result.audio) {
+            cached = {
+              audio: result.audio,
+              mimeType: result.mimeType || 'audio/mpeg',
+            }
+            audioCacheRef.current.set(cacheKey, cached)
+          }
+        }
+
+        if (cached) {
+          if (playRunIdRef.current !== currentRunId) return
           const audioBlob = new Blob(
-            [Uint8Array.from(atob(result.audio), (c) => c.charCodeAt(0))],
-            { type: result.mimeType || 'audio/mpeg' },
+            [Uint8Array.from(atob(cached.audio), (c) => c.charCodeAt(0))],
+            { type: cached.mimeType },
           )
           const url = URL.createObjectURL(audioBlob)
           const audio = new Audio(url)
           audioRef.current = audio
           audio.onended = () => {
             URL.revokeObjectURL(url)
-            setIsSpeaking(false)
-            setSpeakingMsgId(null)
+            if (playRunIdRef.current === currentRunId) {
+              setIsSpeaking(false)
+              setSpeakingMsgId(null)
+            }
           }
           audio.onerror = () => {
-            setIsSpeaking(false)
-            setSpeakingMsgId(null)
+            URL.revokeObjectURL(url)
+            if (playRunIdRef.current === currentRunId) {
+              setIsSpeaking(false)
+              setSpeakingMsgId(null)
+            }
           }
           await audio.play()
         } else {
+          if (playRunIdRef.current !== currentRunId) return
           window.speechSynthesis.cancel()
           const isVietnamese =
             /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(text)
           const utterance = new SpeechSynthesisUtterance(text)
-          utterance.lang = isVietnamese ? 'vi-VN' : 'en-US'
           utterance.rate = 0.95
-          utterance.pitch = 1.0
 
           const voices = window.speechSynthesis.getVoices()
-          const preferredVoice = isVietnamese
-            ? voices.find((v) => v.lang.toLowerCase().startsWith('vi'))
-            : voices.find(
+          if (isVietnamese) {
+            utterance.lang = 'vi-VN'
+            const viMale =
+              voices.find(
                 (v) =>
-                  v.lang.startsWith('en') &&
-                  (v.name.includes('Google') ||
-                    v.name.includes('Samantha') ||
-                    v.name.includes('Natural') ||
-                    v.name.includes('Aria')),
-              )
-          if (preferredVoice) utterance.voice = preferredVoice
+                  v.lang.toLowerCase().startsWith('vi') &&
+                  (v.name.toLowerCase().includes('namminh') ||
+                    v.name.toLowerCase().includes('male')),
+              ) || voices.find((v) => v.lang.toLowerCase().startsWith('vi'))
+            if (viMale) utterance.voice = viMale
+            utterance.pitch = 0.95
+          } else {
+            const option =
+              EDGE_VOICE_OPTIONS.find((v) => v.id === activeVoiceId) || EDGE_VOICE_OPTIONS[0]
+            const picked = pickBrowserEnglishVoice(voices, activeVoiceId)
+            utterance.lang = picked.lang
+            if (picked.voice) utterance.voice = picked.voice
+            utterance.pitch = picked.matchedGender
+              ? 1.0
+              : option.gender === 'male'
+                ? 0.85
+                : 1.08
+          }
 
           utterance.onend = () => {
-            setIsSpeaking(false)
-            setSpeakingMsgId(null)
+            if (playRunIdRef.current === currentRunId) {
+              setIsSpeaking(false)
+              setSpeakingMsgId(null)
+            }
           }
           utterance.onerror = () => {
-            setIsSpeaking(false)
-            setSpeakingMsgId(null)
+            if (playRunIdRef.current === currentRunId) {
+              setIsSpeaking(false)
+              setSpeakingMsgId(null)
+            }
           }
           window.speechSynthesis.speak(utterance)
         }
       } catch {
-        setIsSpeaking(false)
-        setSpeakingMsgId(null)
+        if (playRunIdRef.current === currentRunId) {
+          setIsSpeaking(false)
+          setSpeakingMsgId(null)
+        }
       }
     },
-    [stopSpeaking],
+    [stopSpeaking, pickBrowserEnglishVoice],
   )
 
   useEffect(() => {
@@ -1052,6 +1195,58 @@ export default function SpeakingRoom({ topic }: SpeakingRoomProps) {
                       }`}
                     />
                   </button>
+                </div>
+
+                {/* Chọn giọng đọc AI (Edge TTS Neural) */}
+                <div className="pt-3 border-t border-gray-100 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-full bg-red-50 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-sm text-gray-700">Giọng đọc AI</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speak("Hey! I'm ready to practice English with you today.", 'voice-preview')
+                      }
+                      className="text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-full transition"
+                      title="Nghe thử giọng đang chọn"
+                    >
+                      {speakingMsgId === 'voice-preview' ? 'Đang đọc...' : 'Nghe thử'}
+                    </button>
+                  </div>
+                  <select
+                    value={selectedVoice}
+                    onChange={(e) => {
+                      const nextVoice = e.target.value
+                      setSelectedVoice(nextVoice)
+                      selectedVoiceRef.current = nextVoice
+                      try {
+                        window.localStorage.setItem(VOICE_STORAGE_KEY, nextVoice)
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }}
+                    aria-label="Chọn giọng đọc AI"
+                    className="w-full text-sm text-gray-800 bg-gray-50 hover:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl px-3 py-2 outline-none transition cursor-pointer"
+                  >
+                    <optgroup label="Giọng Nam">
+                      {EDGE_VOICE_OPTIONS.filter((v) => v.gender === 'male').map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Giọng Nữ">
+                      {EDGE_VOICE_OPTIONS.filter((v) => v.gender === 'female').map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
                 </div>
               </div>
             )}

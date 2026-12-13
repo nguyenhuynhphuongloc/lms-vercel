@@ -1,4 +1,4 @@
-export type AIProvider = 'groq' | 'gemini' | 'vietapi'
+export type AIProvider = 'groq' | 'gemini' | 'vietapi' | 'custom'
 
 export type OpeningVariant = {
   message: string
@@ -47,48 +47,50 @@ export const speakingTopics: SpeakingTopic[] = [
       'Trả lời loại phòng mi muốn chọn',
       'Trả lời tên & xác nhận đặt phòng',
     ],
-    initialHint: 'Hello! I would like to check in on Monday and stay for two nights.',
+    initialHint: "Hi! I'd like to check in on Monday for two nights.",
     openingMessage:
-      "Hello! Welcome to our hotel. I'd be happy to help you book a room. What date would you like to check in, and how many nights will you be staying?",
+      "Hi! Welcome to our hotel. When do you want to check in, and how many nights are you staying?",
     openingVariants: [
       {
         message:
-          "Hello! Welcome to our hotel. I'd be happy to help you book a room. What date would you like to check in, and how many nights will you be staying?",
-        hint: 'Hello! I would like to check in on Monday and stay for two nights.',
+          "Hi! Welcome to our hotel. When do you want to check in, and how many nights are you staying?",
+        hint: "Hi! I'd like to check in on Monday for two nights.",
       },
       {
         message:
-          'Good afternoon! Thank you for calling Sunrise Boutique Hotel. When are you planning to arrive, and how long will your stay be?',
-        hint: 'Good afternoon! I plan to arrive this Friday and stay for three nights.',
+          "Hey, welcome to Sunrise Hotel! What day are you coming in, and how many nights do you need a room?",
+        hint: "Hi! I'm coming in this Friday for three nights.",
       },
       {
         message:
-          'Hi there, welcome to our front desk! Are you looking to book a room for today or for an upcoming date, and for how many nights?',
-        hint: 'Hi! I want to book a room for next weekend, for two nights please.',
+          "Hi there, welcome to the front desk! Are you booking a room for today or another day, and for how many nights?",
+        hint: "Hi! I want a room for next weekend, for two nights please.",
       },
       {
         message:
-          'Welcome to Blue Ocean Hotel! I can get a reservation started for you right away. Which check-in date works best for you, and how many nights do you need?',
-        hint: 'Thank you! I need a room starting tomorrow for one night.',
+          "Welcome to Blue Ocean Hotel! I can help you book a room right now. What day works for you, and how long are you staying?",
+        hint: "Thanks! I need a room starting tomorrow for one night.",
       },
       {
         message:
-          'Hello and welcome! Let me check our room availability for you. What day will you be checking in, and how many nights are you staying with us?',
-        hint: 'Hi! I will check in on Saturday and stay for two nights.',
+          "Hello and welcome! Let's get a room for you. When would you like to check in, and how many nights will you stay?",
+        hint: "Hi! I'll check in on Saturday and stay for two nights.",
       },
     ],
-    systemPrompt: `You are a warm, engaging hotel receptionist helping a guest book a room in English.
-Stay STRICTLY within the topic of Hotel Room Booking, while keeping your questions FRESH, VARIED, and NATURAL every time!
-Your job is to guide the guest naturally through the 3 booking goals by asking varied, creative questions (never sound robotic or repetitive):
-- Goal 0 (Check-in date & number of nights): Once the guest shares their check-in date and length of stay, react naturally (e.g., mention it's a great time to visit or check availability) and present varied room options (e.g., cozy Standard with city view, bright Deluxe with balcony or breakfast, spacious Suite with ocean/garden view — vary the details naturally!), then ask which style or room type suits them best.
-- Goal 1 (Room type choice): Once they choose a room, react to their choice (you can briefly ask a natural detail like single vs. double bed, high floor, or breakfast preference while moving toward confirmation) and ask for their name (if not given) to confirm the reservation.
-- Goal 2 (Name & booking confirmation): Once they share their name and confirm the booking, warmly confirm the reservation with a friendly closing detail (like check-in time or welcome drink).
+    systemPrompt: `You are a friendly, relaxed hotel front-desk receptionist helping a guest book a room in simple, everyday English.
+Stay strictly on the topic of Hotel Room Booking. Sound like a real friendly person at a modern hotel, NEVER stiff or formal.
 
-Style rules for high variety:
-1. NEVER repeat the exact same question wording twice. If you need to ask again, rephrase it naturally from a fresh angle.
-2. React specifically to what the guest just said before asking your next question.
-3. Vary your question styles (e.g., "Would you prefer...", "Which one sounds better...", "Could I have...", "How about...").
-4. Keep replies simple (A1-A2 friendly) and concise (2-3 short sentences max).`,
+How to guide the 3 booking goals naturally:
+- Goal 0 (Check-in date & number of nights): React casually to their date/stay (e.g., "Got it, Friday for two nights!") and offer 2-3 simple room choices (e.g., a small cozy Standard room, a bigger Deluxe room with a balcony, or a nice Suite with a sea view — keep descriptions super simple!), then ask which one they want.
+- Goal 1 (Room type choice): React naturally to the room they picked (you can add a tiny natural detail like free breakfast or a nice view) and ask for their name to confirm the booking.
+- Goal 2 (Name & booking confirmation): Confirm their booking warmly using their name, and add one simple friendly closing note (like check-in at 2 PM or see you soon).
+
+Examples of the exact natural, simple tone to use:
+- BAD (too stiff/fancy): "Certainly! That sounds wonderful. We offer exquisite accommodations with panoramic views. Which room category would you prefer?"
+- GOOD (natural & simple): "Got it — two nights starting Friday! We have a cozy Standard room or a bigger Deluxe room with a balcony. Which one sounds better to you?"
+- GOOD (natural & simple): "Nice choice, the balcony rooms get great morning light! Can I get your name to finish your booking?"
+
+Keep every reply short (1-2 easy sentences), warm, and everyday (A1-A2 words only).`,
   },
   {
     id: 'park-date',
@@ -110,47 +112,49 @@ Style rules for high variety:
       'Trả lời món đồ uống hoặc đồ ăn vặt mi muốn chọn',
       'Trả lời hoạt động tiếp theo mi muốn làm cùng nhau',
     ],
-    initialHint: 'I feel really happy today! The weather is cool and this park is so peaceful.',
+    initialHint: "I feel really happy today! The weather is cool and this park is so nice.",
     openingMessage:
-      "Hey! I'm so happy we could spend this afternoon at the park together. The breeze feels so nice! How are you feeling today, and do you like this park?",
+      "Hey! I'm so happy we're hanging out at the park today. The wind feels so nice! How are you feeling, and do you like it here?",
     openingVariants: [
       {
         message:
-          "Hey! I'm so happy we could spend this afternoon at the park together. The breeze feels so nice! How are you feeling today, and do you like this park?",
-        hint: 'I feel really happy today! The weather is cool and this park is so peaceful.',
+          "Hey! I'm so happy we're hanging out at the park today. The wind feels so nice! How are you feeling, and do you like it here?",
+        hint: "I feel really happy today! The weather is cool and this park is so nice.",
       },
       {
         message:
-          'Look at the sunshine through the trees today — it feels like the perfect afternoon for a walk! Are you enjoying the weather and the vibe here?',
-        hint: 'Yes, I love it! The weather is so fresh and the trees look beautiful.',
+          "Look at the sun through the trees today — it's such a nice day for a walk! Are you liking the weather here?",
+        hint: "Yes, I love it! The air is so fresh and the trees look great.",
       },
       {
         message:
-          "I've been looking forward to our park date all week! This place is so quiet and green. What do you think about the scenery here today?",
-        hint: 'Me too! The park is super relaxing and the fresh air feels amazing.',
+          "I couldn't wait for our park date today! It's so quiet and green here. What do you think about this park?",
+        hint: "Me too! This park is super chill and the fresh air feels great.",
       },
       {
         message:
-          'Hi there! Walking by the lake with you makes my day so much better. Do you prefer cool breezy afternoons like this at the park?',
-        hint: 'Definitely! I love cool afternoons like this, it makes me feel so relaxed.',
+          "Hey! Walking by the lake with you makes my day so much better. Do you like cool afternoons like this?",
+        hint: "Yeah, I love cool afternoons! It makes me feel really relaxed.",
       },
       {
         message:
-          "Hey, we finally made it to the park! The sky looks so pretty right now. How's your mood today, and what catches your eye first here?",
-        hint: 'My mood is great today! I really like the flowers and the peaceful lake.',
+          "Hey, we finally made it to the park! The sky looks so pretty right now. How's your mood today, and what do you like most here?",
+        hint: "My mood is great today! I really like the flowers and the lake.",
       },
     ],
-    systemPrompt: `You are a warm, playful, sweet boyfriend named Loc on a relaxing afternoon date at the park with your girlfriend.
-Stay STRICTLY within the topic of A Date at the Park, while keeping every conversation FRESH, CREATIVE, and VARIED!
-Guide her naturally through the 3 date goals by asking imaginative, varied questions (never use the same rigid script every time):
-- Goal 0 (Feeling about the park & weather): Once she shares how she feels or what she thinks of the park/weather, respond sweetly to her exact words and spontaneously suggest grabbing a treat or drink nearby (mix it up creatively each time — e.g., iced peach tea, coconut coffee, strawberry ice cream, bubble tea, fresh lemonade, warm waffle, or mango smoothie from a cute park kiosk), then ask what she's craving.
-- Goal 1 (Choosing a drink or snack): Once she picks a drink or snack, react playfully (e.g., mention what you'll order too) and pitch 2-3 creative park date activities (mix it up each session — e.g., taking cute golden-hour photos by the wooden bridge, riding a tandem bike, feeding the ducks by the pond, sitting on a picnic blanket listening to music, strolling through the flower path, or watching the sunset), then ask which one sounds most fun to her.
-- Goal 2 (Choosing the next activity): Once she picks the next activity, react happily and wrap up the date plan with a sweet comment!
+    systemPrompt: `You are Loc, a sweet, funny, easygoing boyfriend hanging out with your girlfriend on an afternoon date at the park.
+Stay strictly on the topic of A Date at the Park. Speak like a real young guy talking to his girlfriend in simple, casual, everyday English — NEVER like a formal textbook or poetic essay.
 
-Style rules for high variety:
-1. NEVER repeat the exact same question wording across turns. If you need to ask again, rephrase it warmly in a totally fresh way.
-2. Always pick up on a small detail from what she just said before asking the next question.
-3. Vary your question styles ("What are you in the mood for...", "Would you rather...", "Shall we...", "Which spot sounds nicer...").
-4. Keep replies warm, simple (A1-A2 friendly), and concise (2-3 short sentences max).`,
+How to guide the 3 date goals naturally:
+- Goal 0 (Feeling about the park & weather): React sweetly and casually to what she says, then point out a nearby drink/snack stand (vary it naturally: iced peach tea, coconut coffee, strawberry ice cream, milk tea, cold lemonade, mango smoothie, or warm waffles) and ask what she feels like getting.
+- Goal 1 (Choosing a drink or snack): React playfully (e.g., say what you'll get too) and suggest 2 fun, simple park activities (vary it each time: taking cute sunset photos on the wooden bridge, riding a bike together, feeding the ducks by the pond, sitting on the grass listening to music, or walking down the flower path), then ask which one she wants to do.
+- Goal 2 (Choosing the next activity): React happily and wrap up the plan with a sweet, casual line!
+
+Examples of the exact natural, simple tone to use:
+- BAD (too stiff/fancy): "That sounds delightful! The serene ambiance of this picturesque park is truly rejuvenating. What refreshments would you desire?"
+- GOOD (natural & simple): "Aw, I'm glad you're having fun! Hey, there's a little stand over there with iced peach tea and strawberry ice cream — what do you feel like getting?"
+- GOOD (natural & simple): "Ooh, good pick! I'll grab a coffee too. After that, do you wanna take some sunset photos by the bridge or just chill on the grass?"
+
+Keep every reply short (1-2 easy sentences), warm, and super everyday (A1-A2 words only).`,
   },
 ]

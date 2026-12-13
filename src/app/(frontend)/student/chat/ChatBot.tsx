@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Check, Copy, Plus, Send, Sparkles, Square, Volume2 } from 'lucide-react'
+import { synthesizeSpeech } from '../speaking/actions'
 
 type UIMessage = {
   id: string
@@ -28,6 +29,22 @@ export default function ChatBot() {
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioCacheRef = useRef<Map<string, { audio: string; mimeType: string }>>(new Map())
+  const playRunIdRef = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      playRunIdRef.current += 1
+      if (audioRef.current) {
+        audioRef.current.pause()
+        audioRef.current = null
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel()
+      }
+    }
+  }, [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -153,22 +170,86 @@ export default function ChatBot() {
     }
   }
 
-  const handleSpeak = (text: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+  const stopAudio = () => {
+    playRunIdRef.current += 1
+    if (audioRef.current) {
+      audioRef.current.pause()
+      audioRef.current = null
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
+  }
+
+  const handleSpeak = async (text: string) => {
+    const clean = text.trim()
+    if (!clean) return
+
+    stopAudio()
+    const currentRunId = playRunIdRef.current
+
+    try {
+      let cached = audioCacheRef.current.get(clean)
+      if (!cached) {
+        const res = await synthesizeSpeech(clean)
+        if (playRunIdRef.current !== currentRunId) return
+        if ('audio' in res && res.audio) {
+          cached = { audio: res.audio, mimeType: res.mimeType || 'audio/mpeg' }
+          audioCacheRef.current.set(clean, cached)
+        }
+      }
+
+      if (cached) {
+        if (playRunIdRef.current !== currentRunId) return
+        const blob = new Blob(
+          [Uint8Array.from(atob(cached.audio), (c) => c.charCodeAt(0))],
+          { type: cached.mimeType },
+        )
+        const url = URL.createObjectURL(blob)
+        const audio = new Audio(url)
+        audioRef.current = audio
+        audio.onended = () => URL.revokeObjectURL(url)
+        audio.onerror = () => URL.revokeObjectURL(url)
+        await audio.play()
+        return
+      }
+    } catch {
+      // Fall back to browser TTS
+    }
+
+    if (
+      playRunIdRef.current !== currentRunId ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
+      return
+    }
     window.speechSynthesis.cancel()
     const isVietnamese =
-      /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(text)
-    const utterance = new SpeechSynthesisUtterance(text)
+      /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(clean)
+    const utterance = new SpeechSynthesisUtterance(clean)
     utterance.lang = isVietnamese ? 'vi-VN' : 'en-US'
     utterance.rate = 0.95
+    const voices = window.speechSynthesis.getVoices()
+    if (!isVietnamese) {
+      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+      const maleKeywords = ['andrew', 'brian', 'guy', 'christopher', 'daniel', 'alex', 'david', 'mark', 'male']
+      const maleVoice = maleKeywords
+        .map((kw) => enVoices.find((v) => v.name.toLowerCase().includes(kw)))
+        .find(Boolean)
+      if (maleVoice) {
+        utterance.voice = maleVoice
+        utterance.pitch = 1.0
+      } else {
+        utterance.pitch = 0.85
+      }
+    }
     window.speechSynthesis.speak(utterance)
   }
 
   const handleNewChat = () => {
     handleStop()
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-    }
+    stopAudio()
     setMessages([])
     setError(null)
     setInput('')

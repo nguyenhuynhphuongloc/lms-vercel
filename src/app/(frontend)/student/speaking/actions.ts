@@ -1,5 +1,6 @@
 'use server'
 
+import { DEFAULT_EDGE_VOICE, synthesizeEdgeTTS } from '@/lib/edge-tts'
 import type { AIProvider } from './topics'
 
 type Message = { role: 'user' | 'assistant'; content: string }
@@ -318,6 +319,12 @@ export async function chatWithAI(
 
   const structuredSystemPrompt = `${systemPrompt}${tasksInstruction}
 
+NATURAL EVERYDAY SPOKEN ENGLISH (MANDATORY):
+1. Use ONLY simple, everyday spoken English (A1-A2 level, common words people actually say out loud).
+2. NEVER use fancy, formal, academic, or literary words (no: delightful, splendid, picturesque, serene, ambiance, exquisite, accommodations, refreshments, certainly, indeed).
+3. Use natural contractions (I'm, you're, it's, let's, don't) and short human reactions ("Oh nice!", "Got it!", "Cool!", "Good pick!"). Avoid robotic AI clichés like "That sounds wonderful!" or "I'm so glad to hear that!".
+4. Keep "reply" short (1-2 easy sentences, ~15-30 words) and "hint" super simple everyday English.
+
 STRICT ENGLISH-ONLY & TOPIC GUARDRAIL (MANDATORY - NEVER VIOLATE):
 1. Your "reply" MUST be 100% in English ONLY. NEVER write Vietnamese or any other language in "reply".
 2. You MUST stay 100% strictly within the assigned topic and roleplay scenario above.
@@ -616,33 +623,70 @@ Trả về JSON hợp lệ (không markdown fence) với cấu trúc:
   }
 }
 
-export async function synthesizeSpeech(text: string) {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
-    return { useBrowserTTS: true, text }
+export async function synthesizeSpeech(
+  text: string,
+  options?: { slow?: boolean; voice?: string },
+): Promise<{ audio?: string; mimeType?: string; useBrowserTTS?: boolean; text?: string }> {
+  const cleanText = text.trim()
+  if (!cleanText) {
+    return { useBrowserTTS: true, text: '' }
   }
 
+  const isVietnamese =
+    /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(cleanText)
+
+  // Tầng 1: Microsoft Edge TTS Neural — mặc định giọng nam Andrew (en-US-AndrewNeural)
   try {
-    const response = await fetch('https://api.openai.com/v1/audio/speech', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'tts-1',
-        input: text,
-        voice: 'nova',
-        speed: 0.9,
-      }),
+    const edgeVoice = isVietnamese
+      ? 'vi-VN-NamMinhNeural'
+      : options?.voice || process.env.EDGE_TTS_VOICE?.trim() || DEFAULT_EDGE_VOICE
+
+    const edgeRes = await synthesizeEdgeTTS(cleanText, {
+      voice: edgeVoice,
+      rate: options?.slow ? '-25%' : '+0%',
     })
 
-    if (!response.ok) return { useBrowserTTS: true, text }
-
-    const arrayBuffer = await response.arrayBuffer()
-    const base64 = Buffer.from(arrayBuffer).toString('base64')
-    return { audio: base64, mimeType: 'audio/mpeg' }
-  } catch {
-    return { useBrowserTTS: true, text }
+    if (edgeRes.audio) {
+      return {
+        audio: edgeRes.audio,
+        mimeType: edgeRes.mimeType || 'audio/mpeg',
+      }
+    }
+    if (edgeRes.error) {
+      console.error('[Edge TTS]', edgeRes.error)
+    }
+  } catch (err) {
+    console.error('[Edge TTS Exception]', err)
   }
+
+  // Tầng 2 (Dự phòng): OpenAI TTS giọng nam onyx nếu có OPENAI_API_KEY
+  const apiKey = process.env.OPENAI_API_KEY
+  if (apiKey) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'tts-1',
+          input: cleanText,
+          voice: 'onyx',
+          speed: options?.slow ? 0.72 : 0.95,
+        }),
+      })
+
+      if (response.ok) {
+        const arrayBuffer = await response.arrayBuffer()
+        const base64 = Buffer.from(arrayBuffer).toString('base64')
+        return { audio: base64, mimeType: 'audio/mpeg' }
+      }
+    } catch (err) {
+      console.error('[OpenAI TTS Exception]', err)
+    }
+  }
+
+  // Tầng 3 (Fallback): Giọng nam trình duyệt (Web Speech API)
+  return { useBrowserTTS: true, text: cleanText }
 }

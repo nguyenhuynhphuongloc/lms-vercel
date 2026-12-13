@@ -100,36 +100,59 @@ export default function PronunciationChecker() {
     setIsSpeakingSample(true)
 
     try {
-      if (!slow) {
-        const res = await synthesizeSpeech(clean)
-        if ('audio' in res && res.audio) {
-          const blob = new Blob(
-            [Uint8Array.from(atob(res.audio), (c) => c.charCodeAt(0))],
-            { type: res.mimeType || 'audio/mpeg' },
-          )
-          const url = URL.createObjectURL(blob)
-          const audio = new Audio(url)
-          sampleAudioRef.current = audio
-          audio.onended = () => {
-            URL.revokeObjectURL(url)
-            setIsSpeakingSample(false)
-          }
-          audio.onerror = () => setIsSpeakingSample(false)
-          await audio.play()
-          return
+      const res = await synthesizeSpeech(clean, { slow })
+      if ('audio' in res && res.audio) {
+        const blob = new Blob(
+          [Uint8Array.from(atob(res.audio), (c) => c.charCodeAt(0))],
+          { type: res.mimeType || 'audio/mpeg' },
+        )
+        const url = URL.createObjectURL(blob)
+        const audio = new Audio(url)
+        sampleAudioRef.current = audio
+        audio.onended = () => {
+          URL.revokeObjectURL(url)
+          setIsSpeakingSample(false)
         }
+        audio.onerror = () => {
+          URL.revokeObjectURL(url)
+          setIsSpeakingSample(false)
+        }
+        await audio.play()
+        return
       }
 
       const utterance = new SpeechSynthesisUtterance(clean)
       utterance.lang = 'en-US'
       utterance.rate = slow ? 0.65 : 0.95
       const voices = window.speechSynthesis.getVoices()
-      const preferred = voices.find(
-        (v) =>
-          v.lang.startsWith('en') &&
-          (v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Natural')),
-      )
+      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+      const maleKeywords = [
+        'andrew',
+        'brian',
+        'guy',
+        'christopher',
+        'google uk english male',
+        'daniel',
+        'alex',
+        'david',
+        'mark',
+        'male',
+      ]
+      let preferred: SpeechSynthesisVoice | undefined
+      let isMale = false
+      for (const kw of maleKeywords) {
+        const found = enVoices.find((v) => v.name.toLowerCase().includes(kw))
+        if (found) {
+          preferred = found
+          isMale = true
+          break
+        }
+      }
+      if (!preferred) {
+        preferred = enVoices.find((v) => v.name.includes('Natural') || v.name.includes('Google'))
+      }
       if (preferred) utterance.voice = preferred
+      utterance.pitch = isMale ? 1.0 : 0.85
       utterance.onend = () => setIsSpeakingSample(false)
       utterance.onerror = () => setIsSpeakingSample(false)
       window.speechSynthesis.speak(utterance)

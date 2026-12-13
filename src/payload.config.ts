@@ -6,6 +6,7 @@ import sharp from 'sharp'
 
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
+import { Consultations } from './collections/Consultations'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -16,8 +17,29 @@ export default buildConfig({
     importMap: {
       baseDir: path.resolve(dirname),
     },
+    components: {
+      graphics: {
+        Icon: '/components/AdminGraphics#AdminIcon',
+        Logo: '/components/AdminGraphics#AdminLogo',
+      },
+    },
+    meta: {
+      titleSuffix: '— IELTS The Tutors',
+      icons: [
+        {
+          rel: 'icon',
+          type: 'image/png',
+          url: '/favicon.png',
+        },
+        {
+          rel: 'apple-touch-icon',
+          type: 'image/png',
+          url: '/favicon.png',
+        },
+      ],
+    },
   },
-  collections: [Users, Media],
+  collections: [Users, Media, Consultations],
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),

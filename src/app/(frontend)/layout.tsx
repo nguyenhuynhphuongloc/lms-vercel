@@ -10,8 +10,14 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 })
 
 export const metadata = {
-  description: 'App luyện nói tiếng Anh thông minh với AI.',
-  title: 'App luyện nói lộc làm cho mi đẹp gái',
+  description:
+    'Hệ thống học và luyện thi VSTEP & APTIS — IELTS The Tutors.',
+  title: 'IELTS The Tutors | App Tự Học VSTEP & APTIS',
+  icons: {
+    icon: '/favicon.png',
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
+  },
 }
 
 export default async function RootLayout(props: { children: React.ReactNode }) {
